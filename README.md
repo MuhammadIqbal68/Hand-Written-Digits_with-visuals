@@ -136,4 +136,5 @@ You can also open `index.html` directly after `weights.js` has been generated.
 
 ## Author
 
-Created as a hands-on project for learning artificial neural networks and interactive machine learning visualization.
+Muhammad Iqbal
+
