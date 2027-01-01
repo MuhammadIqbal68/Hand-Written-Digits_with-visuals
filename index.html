@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handwritten digits – neural network</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#070707;color:#e8e6e1;font:14px ui-monospace,Consolas,Menlo,monospace}
+body{padding:14px 28px;min-height:100vh}
+button{background:none;border:0;color:#e8e6e1;font:inherit;cursor:pointer;padding:4px 8px}
+button:hover{color:#ffa65c}
+header{display:flex;align-items:center;gap:22px;border-bottom:1px solid #1c1c1c;padding-bottom:12px}
+h1{font:400 34px system-ui,sans-serif;margin:0;letter-spacing:-1px}
+h1 i{font-family:Georgia,serif}
+.sub{color:#ffa65c;letter-spacing:2px;font-size:12px}
+nav{margin-left:auto;display:flex;gap:8px}
+.lab{color:#8a8a85;letter-spacing:2px;font-size:12px;display:flex;justify-content:space-between;align-items:center;min-height:24px}
+.top{display:grid;grid-template-columns:360px 1fr 300px;gap:24px;padding:18px 0;border-bottom:1px solid #1c1c1c}
+#draw{width:344px;height:344px;margin-top:10px;border:1px solid #2a2a2a;border-radius:6px;touch-action:none;cursor:crosshair;
+ background:#0b0b0b radial-gradient(#2c2c2c 1px,transparent 1.6px) 0 0/21.5px 21.5px}
+#hint{color:#8a8a85;font-size:12px;margin:10px 0 0;min-height:18px}
+#net{width:100%;height:410px;display:block}
+#tip{justify-content:center;color:#e8e6e1}
+#big{font:400 110px Georgia,serif;color:#ffa65c;line-height:1.1;margin-top:8px;min-height:120px}
+#conf{text-align:right;font:26px system-ui,sans-serif;margin:-50px 0 14px}
+.row{display:grid;grid-template-columns:28px 1fr 56px;align-items:center;height:25.5px}
+.row b{font:400 17px system-ui}
+.bar{height:4px;background:#1d1d1d;display:block}
+.bar i{display:block;height:100%;width:0;background:#ffa65c;transition:width .35s}
+.row em{font-style:normal;text-align:right;color:#8a8a85}.row.on em,.row.on b{color:#ffa65c}
+.bot{display:grid;grid-template-columns:280px 1.3fr 1fr 1fr;gap:24px;padding:16px 0;border-bottom:1px solid #1c1c1c}
+.big2{font:400 26px system-ui;margin:12px 0 6px}
+input[type=range]{width:100%;accent-color:#ffa65c;margin:6px 0}
+canvas.s{width:100%;height:100px;display:block;margin-top:8px}
+.val{font:400 28px system-ui;margin-top:8px}
+#tests{display:flex;align-items:center;gap:14px;padding-top:12px;color:#8a8a85;font-size:12px;letter-spacing:2px}
+#tests img{width:40px;height:40px;image-rendering:pixelated;background:#111;vertical-align:middle}
+#tests span.t{color:#e8e6e1;letter-spacing:0;font-size:18px;display:flex;align-items:center;gap:6px}
+#tests span.t u{text-decoration:none;color:#ffa65c}
+#acc{margin-left:auto;letter-spacing:0}
+@media(max-width:1100px){.top,.bot{grid-template-columns:1fr}}
+</style></head><body>
+<header>
+ <h1>Handwritten <i>digits</i></h1><span class="sub" id="sub"></span>
+ <nav><button id="mis">View a mistake</button><button id="next">Next sample →</button><button id="play">▷ Play demo</button><button id="full">⛶ Full screen</button></nav>
+</header>
+<div class="top">
+ <section><div class="lab">INPUT <button id="clr">Clear ↺</button></div>
+  <canvas id="draw" width="280" height="280"></canvas><p id="hint">Draw a digit from 0 to 9</p></section>
+ <section><div class="lab" id="tip">Hover over a neuron to inspect it</div><canvas id="net"></canvas></section>
+ <section><div class="lab">PREDICTION</div><div id="big">–</div><div id="conf"></div>
+  <div class="lab" style="justify-content:flex-end;text-transform:none;letter-spacing:0">confidence</div><div id="bars"></div></section>
+</div>
+<div class="bot">
+ <section><div class="lab">TRAINING REPLAY <button id="replay" style="color:#ffa65c">▷ Replay</button></div>
+  <div class="big2" id="ep"></div><input type="range" id="sl" min="0" value="0"><div class="lab" style="letter-spacing:0">Recorded weights · Adam</div></section>
+ <section><div class="lab">OUTPUT WEIGHTS <span style="letter-spacing:0">click a cell</span></div><canvas id="hm" class="s" style="height:110px;cursor:pointer"></canvas></section>
+ <section><div class="lab"><span id="wl"></span><span id="wd"></span></div><div class="val" id="wv"></div><canvas id="tr" class="s" style="height:60px"></canvas></section>
+ <section><div class="lab">TRAINING LOSS <span id="ac" style="letter-spacing:0"></span></div><div class="val" id="lv"></div><canvas id="ls" class="s" style="height:60px"></canvas></section>
+</div>
+<div id="tests"><span>MY TESTS</span><span id="tl" style="display:flex;gap:14px"></span><span id="acc"></span></div>
+
+<script src="weights.js"></script>
+<script>
+const M=window.MODEL,S=M.sizes,L=S.length-1,$=id=>document.getElementById(id),ANIM=2600;
+let snapIdx=M.snaps.length-1,act=null,cs=[],tops=[],mxA=[],anim=null,hover=null,cur=null,sel=[8,1],sampleMode=false,
+    ti=-1,tests=[],cw,ch,pos,nx,bg,demoT=null,repT=null;
+const nc=$('net'),dr=$('draw'),dctx=dr.getContext('2d');
+$('sub').textContent='NEURAL NETWORK  /  '+S.join(' → ');
+$('sl').max=M.snaps.length-1;
+$('bars').innerHTML=[...Array(10).keys()].map(i=>`<div class="row" id="r${i}"><b>${i}</b><span class="bar"><i></i></span><em>—</em></div>`).join('');
+
+/* ---------- the network (forward pass) ---------- */
+function fwd(x,sn){const a=[Float32Array.from(x)];
+ for(let l=0;l<L;l++){const W=sn.W[l],b=sn.b[l],n=S[l],m=S[l+1],z=new Float32Array(m);
+  for(let j=0;j<m;j++){let s=b[j];for(let i=0;i<n;i++)s+=a[l][i]*W[i*m+j];z[j]=s}
+  if(l<L-1)a.push(z.map(v=>Math.max(0,v)));
+  else{const mx=Math.max(...z),e=z.map(v=>Math.exp(v-mx)),t=e.reduce((p,c)=>p+c);a.push(e.map(v=>v/t))}}
+ return a}
+function prep(x){cur=x;act=fwd(x,M.snaps[snapIdx]);cs=[];tops=[];mxA=act.map(a=>Math.max(...a,1e-9));
+ for(let l=0;l<L;l++){const n=S[l],m=S[l+1],W=M.snaps[snapIdx].W[l],c=new Float32Array(n*m);let mx=1e-9;
+  for(let i=0;i<n;i++)for(let j=0;j<m;j++){const v=act[l][i]*W[i*m+j];c[i*m+j]=v;mx=Math.max(mx,Math.abs(v))}
+  c.mx=mx;cs.push(c);tops.push([...c.keys()].sort((p,q)=>Math.abs(c[q])-Math.abs(c[p])).slice(0,40))}
+ panel()}
+function panel(){const p=act?act[L]:null,k=p?p.indexOf(Math.max(...p)):-1;
+ $('big').textContent=p?k:'–';$('conf').textContent=p?(p[k]*100).toFixed(1)+'%':'';
+ for(let i=0;i<10;i++){const r=$('r'+i),v=p?p[i]:0;r.classList.toggle('on',i===k);
+  r.querySelector('i').style.width=(v*100)+'%';r.querySelector('em').textContent=p?(v<.001?'<0.1%':(v*100).toFixed(1)+'%'):'—'}}
+
+/* ---------- layout + drawing the network ---------- */
+function fit(c){const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*r;c.height=h*r;
+ const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);return[x,w,h]}
+const bez=(a,b,t)=>{const x0=a.x+(a.s||0)/2,y0=a.y,x1=b.x,y1=b.y,cx=(x0+x1)/2,u=1-t;
+ return[u*u*u*x0+3*u*u*t*cx+3*u*t*t*cx+t*t*t*x1,u*u*u*y0+3*u*u*t*y0+3*u*t*t*y1+t*t*t*y1]};
+function path(c,a,b){const x0=a.x+(a.s||0)/2,cx=(x0+b.x)/2;c.moveTo(x0,a.y);c.bezierCurveTo(cx,a.y,cx,b.y,b.x,b.y)}
+function layout(){[nx,cw,ch]=fit(nc);const xs=[.13,.44,.69,.93].map(v=>v*cw);pos=[];
+ const cell=Math.min(15,ch*.42/8),gl=xs[0]-8*cell,gt=ch*.46-4*cell;pos[0]=[];
+ for(let i=0;i<64;i++)pos[0].push({x:gl+(i%8)*cell+cell/2,y:gt+(i>>3)*cell+cell/2,s:cell});
+ [[1,.03,.89],[2,.08,.84],[3,.1,.78]].forEach(([l,a,b])=>{pos[l]=[];for(let i=0;i<S[l];i++)pos[l].push({x:xs[l],y:ch*(a+(b-a)*i/(S[l]-1))})});
+ bg=document.createElement('canvas');const r=devicePixelRatio||1;bg.width=cw*r;bg.height=ch*r;
+ const g=bg.getContext('2d');g.scale(r,r);g.strokeStyle='rgba(255,255,255,.05)';g.lineWidth=.6;g.beginPath();
+ for(let l=0;l<L;l++)for(const a of pos[l])for(const b of pos[l+1])path(g,a,b);g.stroke();
+ g.font='10px ui-monospace,monospace';g.fillStyle='#8a8a85';g.textAlign='center';
+ [['8 × 8 pixels',gl+4*cell],['32 ReLU',xs[1]],['16 ReLU',xs[2]],['Softmax',xs[3]]].forEach(([t,x])=>g.fillText(t,x,ch-4));
+ g.textAlign='left';pos[3].forEach((p,i)=>g.fillText(i,p.x+14,p.y+3))}
+const mix=(v,a,b)=>a.map((q,i)=>Math.round(q+(b[i]-q)*v));
+function frame(now){requestAnimationFrame(frame);if(!nx)return;
+ let el=anim?now-anim:1e9;if(el>ANIM)anim=null;
+ const rv=l=>anim?Math.max(0,Math.min(1,el/ANIM*3-l)):1;
+ nx.clearRect(0,0,cw,ch);nx.drawImage(bg,0,0,cw,ch);
+ if(act){nx.lineWidth=1;
+  for(let l=0;l<L;l++){const r=rv(l);if(r<=0)continue;const c=cs[l],m=S[l+1];
+   for(let e=0;e<c.length;e++){const k=Math.abs(c[e])/c.mx;if(k<.1)continue;
+    nx.strokeStyle=(c[e]>0?'rgba(255,166,92,':'rgba(108,196,232,')+((.1+.6*k)*r)+')';
+    nx.beginPath();path(nx,pos[l][(e/m)|0],pos[l+1][e%m]);nx.stroke()}
+   tops[l].forEach((e,q)=>{const t=(now*.00028+q*.137)%1,[x,y]=bez(pos[l][(e/m)|0],pos[l+1][e%m],t);
+    nx.fillStyle=(c[e]>0?'rgba(255,190,130,':'rgba(140,215,245,')+r+')';nx.beginPath();nx.arc(x,y,2,0,7);nx.fill()})}}
+ pos.forEach((P,l)=>P.forEach((p,i)=>{const nr=l?rv(l-1):1,v=act?act[l][i]/mxA[l]*nr:0;
+  if(l===0){const g=Math.round(52+190*(act?act[0][i]:0));nx.fillStyle=`rgb(${g},${g},${g})`;nx.fillRect(p.x-p.s/2+1,p.y-p.s/2+1,p.s-2,p.s-2)}
+  else{const o=l===L,top=o&&act&&act[L][i]===Math.max(...act[L]);
+   nx.fillStyle=`rgb(${mix(v,[o?70:50,o?70:50,o?70:50],[255,200,140])})`;
+   if(top&&nr>.5){nx.shadowColor='#ffa65c';nx.shadowBlur=14;nx.fillStyle='#ffa65c'}
+   nx.beginPath();nx.arc(p.x,p.y,o?7+(top?3*nr:0):2.3+2.6*v,0,7);nx.fill();nx.shadowBlur=0}}));
+ if(hover){const p=pos[hover[0]][hover[1]];nx.strokeStyle='#fff';nx.lineWidth=1.2;nx.beginPath();nx.arc(p.x,p.y,hover[0]?9:p.s/2+2,0,7);nx.stroke()}}
+nc.onmousemove=e=>{const r=nc.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let b=null,bd=110;
+ pos.forEach((P,l)=>P.forEach((p,i)=>{const d=(p.x-x)**2+(p.y-y)**2;if(d<bd){bd=d;b=[l,i]}}));hover=b;
+ const v=b&&act?act[b[0]][b[1]]:0;
+ $('tip').textContent=b?(b[0]===0?`Pixel [${b[1]}] · ${v.toFixed(5)}`:b[0]===L?`Output ${b[1]} · probability ${v.toFixed(5)}`:`H${b[0]}[${b[1]}] · ReLU activation ${v.toFixed(5)}`):'Hover over a neuron to inspect it'};
+nc.onmouseleave=()=>{hover=null;$('tip').textContent='Hover over a neuron to inspect it'};
+
+/* ---------- drawing input ---------- */
+let dn=false,lx,ly,lt=0;
+const pt=e=>{const r=dr.getBoundingClientRect();return[(e.clientX-r.left)*280/r.width,(e.clientY-r.top)*280/r.height]};
+function stroke(a,b,c,d){dctx.strokeStyle='#f5f3ec';dctx.lineWidth=28;dctx.lineCap='round';dctx.beginPath();dctx.moveTo(a,b);dctx.lineTo(c,d);dctx.stroke()}
+function grab(){const N=280,d=dctx.getImageData(0,0,N,N).data;let x0=N,y0=N,x1=-1,y1=-1;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(d[(y*N+x)*4+3]>40){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+ if(x1<0)return null;
+ const c=Math.max(x1-x0,y1-y0,40)/6,ox=(x0+x1)/2-4*c,oy=(y0+y1)/2-4*c,o=new Float32Array(64);let mx=1e-9;  // fit digit into the middle 6x6 cells, like the dataset
+ for(let r=0;r<8;r++)for(let q=0;q<8;q++){let s=0,n=0;
+  for(let y=Math.floor(oy+r*c);y<oy+(r+1)*c;y++)for(let x=Math.floor(ox+q*c);x<ox+(q+1)*c;x++){if(x>=0&&y>=0&&x<N&&y<N)s+=d[(y*N+x)*4+3]/255;n++}
+  o[r*8+q]=s/n;mx=Math.max(mx,o[r*8+q])}
+ return o.map(v=>v/mx)}
+dr.onpointerdown=e=>{dr.setPointerCapture(e.pointerId);if(sampleMode)clearAll();sampleMode=false;dn=true;[lx,ly]=pt(e);stroke(lx,ly,lx,ly);$('hint').textContent='Release to run the network'};
+dr.onpointermove=e=>{if(!dn)return;const[x,y]=pt(e);stroke(lx,ly,x,y);lx=x;ly=y;
+ if(performance.now()-lt>120){lt=performance.now();const g=grab();if(g){anim=null;prep(g)}}};
+dr.onpointerup=()=>{if(!dn)return;dn=false;const g=grab();if(!g)return;prep(g);anim=performance.now();addTest(g);$('hint').textContent='Draw another digit, or press C to clear'};
+function clearAll(){dctx.clearRect(0,0,280,280);act=null;cur=null;anim=null;panel();$('hint').textContent='Draw a digit from 0 to 9'}
+$('clr').onclick=clearAll;
+document.onkeydown=e=>{if(e.key==='c')clearAll();if(e.key==='n')nextSample()};
+
+/* ---------- held-out samples ---------- */
+const T=M.test,pred=(x,sn)=>{const p=fwd(x,sn)[L];return p.indexOf(Math.max(...p))};
+const lastSn=M.snaps[M.snaps.length-1],X01=T.X.map(r=>r.map(v=>v/16)),
+      wrong=X01.map((x,i)=>pred(x,lastSn)!==T.y[i]?i:-1).filter(i=>i>=0);
+$('acc').textContent=`${M.testAcc}% on ${T.y.length} held-out digits`;
+function loadSample(k){ti=k;sampleMode=true;dctx.clearRect(0,0,280,280);
+ X01[k].forEach((v,i)=>{dctx.fillStyle=`rgba(245,243,236,${v})`;dctx.fillRect((i%8)*35,(i>>3)*35,35,35)});
+ prep(Float32Array.from(X01[k]));anim=performance.now();
+ const ok=pred(X01[k],M.snaps[snapIdx])===T.y[k];
+ $('hint').textContent=`Held-out sample #${k} · true label ${T.y[k]}${ok?'':' · the network gets this one wrong'}`}
+const nextSample=()=>loadSample((ti+1)%T.y.length);
+$('next').onclick=nextSample;
+$('mis').onclick=()=>{const k=wrong.find(i=>i>ti)??wrong[0];if(k!==undefined)loadSample(k)};
+$('play').onclick=()=>{if(demoT){clearInterval(demoT);demoT=null;$('play').textContent='▷ Play demo';return}
+ $('play').textContent='■ Stop demo';nextSample();demoT=setInterval(nextSample,3400)};
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+function addTest(x){const c=document.createElement('canvas');c.width=c.height=8;const g=c.getContext('2d'),im=g.createImageData(8,8);
+ x.forEach((v,i)=>{im.data.set([245,243,236,v*255],i*4)});g.putImageData(im,0,0);
+ tests.push({u:c.toDataURL(),k:pred(x,M.snaps[snapIdx])});tests=tests.slice(-8);
+ $('tl').innerHTML=tests.map(t=>`<span class="t"><img src="${t.u}">→ <u>${t.k}</u></span>`).join('')}
+
+/* ---------- training replay, weights, charts ---------- */
+function line(id,ys,col,mark){const[c,w,h]=fit($(id)),lo=Math.min(...ys),hi=Math.max(...ys),px=i=>i/(ys.length-1)*(w-8)+4,py=v=>h-6-(v-lo)/(hi-lo||1)*(h-14);
+ c.strokeStyle=col;c.lineWidth=1.6;c.beginPath();ys.forEach((v,i)=>i?c.lineTo(px(i),py(v)):c.moveTo(px(i),py(v)));c.stroke();
+ c.fillStyle=col;c.beginPath();c.arc(px(mark),py(ys[mark]),3.5,0,7);c.fill()}
+function drawW(){const sn=M.snaps[snapIdx],ep=sn.epoch,W=sn.W[2],[c,w,h]=fit($('hm')),cwid=w/16,chh=h/10,mx=Math.max(...W.map(Math.abs));
+ for(let j=0;j<10;j++)for(let i=0;i<16;i++){const v=W[i*10+j]/mx,k=Math.abs(v);
+  c.fillStyle=`rgb(${v>0?mix(k,[20,30,35],[108,196,232]):mix(k,[35,25,18],[255,166,92])})`;c.fillRect(i*cwid+1,j*chh+1,cwid-2,chh-2)}
+ c.strokeStyle='#fff';c.strokeRect(sel[0]*cwid+1,sel[1]*chh+1,cwid-2,chh-2);
+ const tr=M.snaps.map(s=>s.W[2][sel[0]*10+sel[1]]),cu=tr[snapIdx],pv=tr[Math.max(0,snapIdx-1)];
+ $('wl').textContent=`H₂[${sel[0]}] → ${sel[1]}`;$('wd').textContent=`Δ ${(cu-pv>=0?'+':'')+(cu-pv).toFixed(4)}`;$('wv').textContent=cu.toFixed(5);line('tr',tr,'#6cc4e8',snapIdx);
+ $('ep').textContent=`Epoch ${ep} / ${M.snaps[M.snaps.length-1].epoch}`;$('lv').textContent=M.loss[ep].toFixed(5);
+ $('ac').textContent=(M.acc[ep]*100).toFixed(1)+'% acc.';line('ls',M.loss,'#ffa65c',ep)}
+$('hm').onclick=e=>{const r=$('hm').getBoundingClientRect();sel=[Math.floor((e.clientX-r.left)/r.width*16),Math.floor((e.clientY-r.top)/r.height*10)];drawW()};
+function setSnap(i){snapIdx=i;$('sl').value=i;if(cur)prep(cur);drawW()}
+$('sl').oninput=e=>setSnap(+e.target.value);
+$('replay').onclick=()=>{clearInterval(repT);setSnap(0);repT=setInterval(()=>{if(snapIdx>=M.snaps.length-1)return clearInterval(repT);setSnap(snapIdx+1)},450)};
+
+addEventListener('resize',()=>{layout();drawW()});
+layout();setSnap(snapIdx);requestAnimationFrame(frame);
+</script></body></html>
