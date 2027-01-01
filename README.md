@@ -124,24 +124,6 @@ You can also open `index.html` directly after `weights.js` has been generated.
 7. The weights, epoch snapshots, predictions, and test data are exported to `weights.js`.
 8. The JavaScript visualization reads that data and performs predictions in the browser.
 
-## LinkedIn Post
-
-```text
-I built an interactive handwritten digit recognition project using Python and NumPy.
-
-The model:
-- Uses a 64 → 32 → 16 → 10 neural network
-- Implements forward propagation and backpropagation
-- Uses Adam optimization
-- Applies data augmentation
-- Achieves 96.4% accuracy on a held-out test set
-
-I also created a browser-based visualization to explore predictions, confidence scores, neuron activations, weights, training loss, and mistakes.
-
-This project helped me understand neural networks beyond using high-level libraries.
-
-GitHub: <add your repository URL>
-```
 
 ## Future Improvements
 
